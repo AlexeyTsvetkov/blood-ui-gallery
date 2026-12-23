@@ -35,3 +35,7 @@ The [`docs`](docs) folder has images of both.
 2. If the component has state, add a field to `Model` and a message to `Msg` in `model.blood`.
 3. Run `blood test`.
 4. Run `./gallery --shots docs` to render the images again.
+
+## License
+
+[MIT](LICENSE)

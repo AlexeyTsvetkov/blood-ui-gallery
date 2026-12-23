@@ -1,0 +1,74 @@
+/// Offscreen page rendering for the README.
+namespace gallery
+
+/// Turns to run before the capture, so that layout and entry animations settle.
+const SETTLE_TURNS: u64 = 40
+
+/// Renders every page in both themes to `dir`. Returns 0 on success and 1 on the first failure.
+pub fn render_shots(dir: str) -> u8 needs { ui.WindowHost, std.sys.Fs, std.sys.Stdio } {
+    try { std.sys.Fs.make_dir_all(dir)? } catch { std.sys.IoError { .. } => {
+        std.sys.Stdio.eprintln("cannot create $dir")
+        return 1
+    } }
+    let themes: [ui.tokens.Theme; 2] = [.Dark, .Light]
+    for theme in themes {
+        let suffix = if theme is .Dark { "dark" } else { "light" }
+        for i in 0..ui.Choice.count<Page>() {
+            let .Some(page) = ui.Choice.from_index<Page>(i) else { continue }
+            let (name, height) = shot_size(page)
+            let path = "$dir/$name-$suffix.png"
+            if !shoot(staged(page, theme), height, path) {
+                std.sys.Stdio.eprintln("cannot render $path")
+                return 1
+            }
+        }
+    }
+    0
+}
+
+/// File name and window height that fit the full page.
+priv fn shot_size(page: Page) -> (str, f32) {
+    match page {
+        .Buttons => ("buttons", 560.0)
+        .Inputs => ("inputs", 1090.0)
+        .Navigation => ("navigation", 560.0)
+        .Surfaces => ("surfaces", 760.0)
+        .Feedback => ("feedback", 1130.0)
+        .Overlays => ("overlays", 820.0)
+    }
+}
+
+/// The page with the components that a still image would not show otherwise.
+pub fn staged(page: Page, theme: ui.tokens.Theme) -> Model {
+    let s = Model.new(theme)
+    s.page = page
+    s.select_open = page is .Inputs
+    s.menu.set_open(page is .Overlays)
+    if page is .Feedback {
+        let (title, detail) = toast_copy(.Success)
+        let _ = s.toasts.push(.Success, move title, move detail, 0, true)
+    }
+    s
+}
+
+priv fn shoot(move state: Model, height: f32, path: str) -> bool needs { ui.WindowHost } {
+    let r = ui.app.Runner.open_headless<ui.app.Main, Msg>()
+    defer r.close()
+    r.set_idle_wait_ms(1)
+    let s = move state
+    let turns: u64 = 0
+    while r.next(
+        mut s,
+        { s, mut sh => declare(s, height, mut sh) },
+        { _id, s, mut v => draw(s, mut v) },
+        { mut s, move m, mut cmds => on(mut s, move m, mut cmds) },
+    ) {
+        if !r.is_open(ui.app.MAIN) { return false }
+        turns += 1
+        if turns >= SETTLE_TURNS { break }
+        r.wake_now()
+    }
+    let saved = false
+    let _ = r.with_window(ui.app.MAIN) { mut sh => saved = sh.screenshot(path) }
+    saved
+}

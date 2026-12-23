@@ -1,0 +1,44 @@
+/// A gallery of the `ui.kit` components.
+///
+/// `gallery` opens the window. `gallery --shots DIR` renders every page to PNG files in `DIR`.
+namespace gallery
+
+const WINDOW_W: f32 = 1040.0
+const WINDOW_H: f32 = 780.0
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, ui.WindowHost } {
+        let args = std.os.args()
+        if args.len() == 0 { return open_window() }
+        if args.len() == 2 && args[0] == "--shots" { return render_shots(args[1]) }
+        std.sys.Stdio.eprintln("usage: gallery [--shots DIR]")
+        2
+    }
+}
+
+/// Declares the window. `ui.app.run` is always dark, and some components take their label color
+/// from the window theme, so the gallery drives `ui.app.Runner` to keep the two in step.
+pub fn declare(s: Model, h: f32, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
+    sh.window_with(ui.app.MAIN, "Blood UI Gallery", ui.app.WindowSpec {
+        theme: s.theme
+        ..ui.app.WindowSpec.standard(WINDOW_W, h)
+    })
+}
+
+priv fn open_window() -> u8 needs { ui.WindowHost, std.sys.Stdio } {
+    let r = ui.app.Runner.open<ui.app.Main, Msg>()
+    defer r.close()
+    let state = Model.new(.Dark)
+    while r.next(
+        mut state,
+        { s, mut sh => declare(s, WINDOW_H, mut sh) },
+        { _id, s, mut v => draw(s, mut v) },
+        { mut s, move m, mut cmds => on(mut s, move m, mut cmds) },
+    ) {
+        if r.has_open_error(ui.app.MAIN) {
+            std.sys.Stdio.eprintln("cannot open a window")
+            return 1
+        }
+    }
+    0
+}

@@ -1,0 +1,228 @@
+/// The content of each gallery page.
+namespace gallery
+
+const PLANS: [str; 3] = ["Free", "Team", "Enterprise"]
+const REGIONS: [str; 3] = ["Amsterdam", "Frankfurt", "Dublin"]
+const VIEWS: [str; 3] = ["List", "Board", "Calendar"]
+const TABS: [str; 3] = ["Overview", "Activity", "Settings"]
+const TAB_BODIES: [str; 3] = ["A summary of the project.", "The latest changes.", "Options for this project."]
+const QUESTIONS: [str; 3] = ["What is Blood?", "What is ui.kit?", "Which platforms work?"]
+const ANSWERS: [str; 3] = [
+    "A programming language. This gallery is written in it.",
+    "The set of ready-made components in the Blood ui package.",
+    "This gallery is a desktop app. The ui package also has mobile and web hosts.",
+]
+
+pub fn page(s: Model, mut v: ui.View<Msg>) {
+    match s.page {
+        .Buttons => buttons(s, mut v)
+        .Inputs => inputs(s, mut v)
+        .Navigation => navigation(s, mut v)
+        .Surfaces => surfaces(s, mut v)
+        .Feedback => feedback(s, mut v)
+        .Overlays => overlay_triggers(s, mut v)
+    }
+}
+
+priv fn buttons(s: Model, mut v: ui.View<Msg>) {
+    let th = s.theme
+    example(mut v, th, "Kinds", "ui.kit.button") { mut v =>
+        line(mut v, "row") { mut v =>
+            ui.kit.button(mut v, "primary", "Primary", ui.kit.ButtonStyle { kind: .Primary }, th, .Press)
+            ui.kit.button(mut v, "secondary", "Secondary", ui.kit.ButtonStyle { kind: .Secondary }, th, .Press)
+            ui.kit.button(mut v, "ghost", "Ghost", ui.kit.ButtonStyle { kind: .Ghost }, th, .Press)
+            ui.kit.button(mut v, "danger", "Danger", ui.kit.ButtonStyle { kind: .Danger }, th, .Press)
+        }
+        note(mut v, "count", "Presses: ${s.presses}", th)
+    }
+    example(mut v, th, "Sizes", "ButtonStyle { size }") { mut v =>
+        line(mut v, "row") { mut v =>
+            ui.kit.button(mut v, "sm", "Small", ui.kit.ButtonStyle { size: .Sm }, th, .Press)
+            ui.kit.button(mut v, "md", "Medium", ui.kit.ButtonStyle { size: .Md }, th, .Press)
+            ui.kit.button(mut v, "lg", "Large", ui.kit.ButtonStyle { size: .Lg }, th, .Press)
+        }
+    }
+    example(mut v, th, "Disabled and fill", "ButtonStyle { disabled, fill }") { mut v =>
+        ui.kit.button(mut v, "disabled", "Disabled", ui.kit.ButtonStyle { disabled: true }, th, .Press)
+        ui.kit.button(mut v, "fill", "Full width", ui.kit.ButtonStyle { kind: .Primary, fill: true }, th, .Press)
+    }
+    example(mut v, th, "Icon buttons", "ui.kit.icon_button") { mut v =>
+        line(mut v, "row") { mut v =>
+            ui.kit.icon_button(mut v, "add", "Add", "plus", .Md, .Primary, th, .Press)
+            ui.kit.icon_button(mut v, "play", "Play", "play", .Md, .Secondary, th, .Press)
+            ui.kit.icon_button(mut v, "close", "Close", "xmark", .Md, .Ghost, th, .Press)
+            ui.kit.icon_button(mut v, "trash", "Delete", "trash", .Md, .Danger, th, .Press)
+        }
+    }
+}
+
+priv fn inputs(s: Model, mut v: ui.View<Msg>) {
+    let th = s.theme
+    example(mut v, th, "Text field", "ui.kit.field") { mut v =>
+        ui.kit.field(mut v, "name", "Name", s.name, th, |move change| .Edit { change: move change })
+    }
+    example(mut v, th, "Switch", "ui.kit.switch, ui.kit.switch_compact") { mut v =>
+        ui.kit.switch(mut v, "regular", "Notifications", s.switch_on, .FlipSwitch, th)
+        ui.kit.switch_compact(mut v, "compact", "Sounds", s.compact_on, .FlipCompact, th)
+    }
+    example(mut v, th, "Checkbox", "ui.kit.checkbox") { mut v =>
+        ui.kit.checkbox(mut v, "check", "Click to go through the three states", s.check, .CycleCheck, th)
+    }
+    example(mut v, th, "Radio group", "ui.kit.radio_group") { mut v =>
+        ui.kit.radio_group(mut v, "plan", PLANS, s.radio, th, |index| .PickRadio { index })
+    }
+    example(mut v, th, "Slider", "ui.kit.slider") { mut v =>
+        line(mut v, "row") { mut v =>
+            ui.kit.slider(mut v, "level", "Level", s.level, ui.kit.SliderSpec { max: 100.0, step: 1.0, width: 260.0 }, th, |value| .Slide { value })
+            note(mut v, "value", "${s.level.to_u64()}", th)
+        }
+    }
+    example(mut v, th, "Segments", "ui.kit.segments, ui.kit.segments_of") { mut v =>
+        ui.kit.segments(mut v, "views", VIEWS, s.segment, 300.0, th, |index| .PickSegment { index })
+        ui.kit.segments_of(mut v, "density", s.density, 300.0, th, |density| .PickDensity { density })
+    }
+    example(mut v, th, "Select", "ui.kit.select") { mut v =>
+        ui.kit.select(mut v, "region", "Pick a region", REGIONS, s.selected, s.select_open, th, .ToggleSelect, |index| .PickSelect { index })
+    }
+}
+
+priv fn navigation(s: Model, mut v: ui.View<Msg>) {
+    let th = s.theme
+    example(mut v, th, "Underline tabs", "ui.kit.tabs(.., .Underline, ..)") { mut v =>
+        ui.kit.tabs(mut v, "tabs", TABS, s.tab, .Underline, th, |index| .PickTab { index })
+        note(mut v, "body", TAB_BODIES[s.tab], th)
+    }
+    example(mut v, th, "Pill tabs", "ui.kit.tabs(.., .Pill, ..)") { mut v =>
+        ui.kit.tabs(mut v, "pills", TABS, s.pill, .Pill, th, |index| .PickPill { index })
+        note(mut v, "body", TAB_BODIES[s.pill], th)
+    }
+    example(mut v, th, "Accordion", "ui.kit.accordion_section") { mut v =>
+        for i in 0..QUESTIONS.len() {
+            ui.kit.accordion_section(mut v, QUESTIONS[i], QUESTIONS[i], i, s.sections, th, .ToggleSection { index: i }) { mut v =>
+                note(mut v, "answer", ANSWERS[i], th)
+            }
+        }
+    }
+}
+
+priv fn tone_card(mut v: ui.View<Msg>, name: str, tone: ui.kit.CardTone, theme: ui.tokens.Theme) {
+    ui.kit.card_titled(mut v, name, name, "CardTone.$name", tone, theme) { mut v =>
+        note(mut v, "body", "Any content goes here.", theme)
+    }
+}
+
+priv fn surfaces(s: Model, mut v: ui.View<Msg>) {
+    let th = s.theme
+    example(mut v, th, "Cards", "ui.kit.card_titled") { mut v =>
+        row(mut v, "row", ui.Box { gap: 12.0 }) { mut v =>
+            tone_card(mut v, "Default", .Default, th)
+            tone_card(mut v, "Elevated", .Elevated, th)
+        }
+        row(mut v, "row2", ui.Box { gap: 12.0 }) { mut v =>
+            tone_card(mut v, "Outlined", .Outlined, th)
+            tone_card(mut v, "Subtle", .Subtle, th)
+        }
+    }
+    example(mut v, th, "Badges", "ui.kit.badge") { mut v =>
+        line(mut v, "row") { mut v =>
+            ui.kit.badge(mut v, "neutral", "Neutral", .Neutral, th)
+            ui.kit.badge(mut v, "accent", "Accent", .Accent, th)
+            ui.kit.badge(mut v, "ok", "Ok", .Ok, th)
+            ui.kit.badge(mut v, "warn", "Warn", .Warn, th)
+            ui.kit.badge(mut v, "danger", "Danger", .Danger, th)
+            ui.kit.badge(mut v, "link", "Link", .Link, th)
+        }
+    }
+    example(mut v, th, "Keyboard keys", "ui.kit.kbd") { mut v =>
+        line(mut v, "row") { mut v =>
+            ui.kit.kbd(mut v, "save", "Cmd+S", th)
+            ui.kit.kbd(mut v, "escape", "Esc", th)
+        }
+    }
+    example(mut v, th, "Avatars", "ui.kit.avatar_initials") { mut v =>
+        let white = ui.Color.from_rgb(0xffffff, 1.0)
+        line(mut v, "row") { mut v =>
+            ui.kit.avatar_initials(mut v, "small", "AL", 28.0, ui.Color.from_rgb(0x1d4ed8, 1.0), white, .Circle)
+            ui.kit.avatar_initials(mut v, "medium", "GH", 40.0, ui.Color.from_rgb(0x15803d, 1.0), white, .Circle)
+            ui.kit.avatar_initials(mut v, "square", "KJ", 40.0, ui.Color.from_rgb(0x7e22ce, 1.0), white, .Rounded)
+        }
+    }
+    example(mut v, th, "Dividers", "ui.kit.divider_h, ui.kit.divider_v") { mut v =>
+        note(mut v, "above", "Above", th)
+        ui.kit.divider_h(mut v, "h", th)
+        row(mut v, "row", ui.Box { h: ui.Sizing.fixed(20.0), gap: 10.0, align: .Center }) { mut v =>
+            note(mut v, "left", "Left", th)
+            ui.kit.divider_v(mut v, "v", th)
+            note(mut v, "right", "Right", th)
+        }
+    }
+}
+
+priv fn feedback(s: Model, mut v: ui.View<Msg>) {
+    let th = s.theme
+    example(mut v, th, "Callouts", "ui.kit.callout") { mut v =>
+        ui.kit.callout(mut v, "info", .Info, "Info", "A new version is ready.", th)
+        ui.kit.callout(mut v, "ok", .Ok, "Done", "All checks passed.", th)
+        ui.kit.callout(mut v, "warn", .Warn, "Careful", "The trial ends tomorrow.", th)
+        ui.kit.callout(mut v, "danger", .Danger, "Error", "The payment failed.", th)
+    }
+    example(mut v, th, "Toasts", "ui.kit.toast_stack") { mut v =>
+        line(mut v, "row") { mut v =>
+            ui.kit.button(mut v, "info", "Info", ui.kit.ButtonStyle {}, th, .AddToast { tone: .Info })
+            ui.kit.button(mut v, "success", "Success", ui.kit.ButtonStyle {}, th, .AddToast { tone: .Success })
+            ui.kit.button(mut v, "warning", "Warning", ui.kit.ButtonStyle {}, th, .AddToast { tone: .Warning })
+            ui.kit.button(mut v, "error", "Error", ui.kit.ButtonStyle {}, th, .AddToast { tone: .Error })
+        }
+    }
+    example(mut v, th, "Progress", "ui.kit.progress_bar, ui.kit.meter, ui.kit.spinner") { mut v =>
+        ui.kit.progress_bar(mut v, "progress", 0.65, 320.0, th)
+        ui.kit.meter(mut v, "low", 0.35, 0.7, 0.9, 320.0, th)
+        ui.kit.meter(mut v, "mid", 0.78, 0.7, 0.9, 320.0, th)
+        ui.kit.meter(mut v, "high", 0.95, 0.7, 0.9, 320.0, th)
+        ui.kit.spinner(mut v, "spinner", 22.0, palette(th).accent)
+    }
+    example(mut v, th, "Rolling number", "ui.kit.rolling_number") { mut v =>
+        line(mut v, "row") { mut v =>
+            ui.kit.button(mut v, "down", "Less", ui.kit.ButtonStyle {}, th, .Roll { up: false })
+            ui.kit.rolling_number(mut v, "number", s.odometer, ui.kit.NumberType.from_theme(th, 28.0))
+            ui.kit.button(mut v, "up", "More", ui.kit.ButtonStyle {}, th, .Roll { up: true })
+        }
+    }
+    example(mut v, th, "Skeleton", "ui.kit.skeleton_lines") { mut v =>
+        ui.kit.skeleton_lines(mut v, "lines", 3, 12.0, 8.0, th)
+    }
+    example(mut v, th, "Empty state", "ui.kit.empty_state") { mut v =>
+        row(mut v, "box", ui.Box { h: ui.Sizing.fixed(180.0) }) { mut v =>
+            ui.kit.empty_state(mut v, "empty", "∅", "No projects", "Projects that you create show here.", "Create project", th, .Some(.Press))
+        }
+    }
+}
+
+priv fn overlay_triggers(s: Model, mut v: ui.View<Msg>) {
+    let th = s.theme
+    example(mut v, th, "Dialog", "ui.kit.dialog") { mut v =>
+        ui.kit.button(mut v, "open", "Open dialog", ui.kit.ButtonStyle {}, th, .Open { overlay: .Dialog })
+    }
+    example(mut v, th, "Drawer", "ui.kit.drawer") { mut v =>
+        line(mut v, "row") { mut v =>
+            ui.kit.button(mut v, "left", "Left", ui.kit.ButtonStyle {}, th, .Open { overlay: .Drawer { edge: .Left } })
+            ui.kit.button(mut v, "right", "Right", ui.kit.ButtonStyle {}, th, .Open { overlay: .Drawer { edge: .Right } })
+            ui.kit.button(mut v, "top", "Top", ui.kit.ButtonStyle {}, th, .Open { overlay: .Drawer { edge: .Top } })
+            ui.kit.button(mut v, "bottom", "Bottom", ui.kit.ButtonStyle {}, th, .Open { overlay: .Drawer { edge: .Bottom } })
+        }
+    }
+    example(mut v, th, "Popover", "ui.kit.popover") { mut v =>
+        ui.kit.button(mut v, "open", "Open popover", ui.kit.ButtonStyle {}, th, .Open { overlay: .Popover })
+    }
+    example(mut v, th, "Tooltip", "ui.kit.tooltip_with") { mut v =>
+        line(mut v, "row") { mut v =>
+            ui.kit.button(mut v, "toggle", "Toggle tooltip", ui.kit.ButtonStyle {}, th, .ToggleTooltip)
+            ui.kit.tooltip_with(mut v, "tip", s.tooltip, "A short hint", th, ui.kit.TooltipConfig {})
+        }
+    }
+    example(mut v, th, "Menu", "ui.kit.menu_with") { mut v =>
+        ui.kit.button(mut v, "toggle", if s.menu.open { "Close menu" } else { "Open menu" }, ui.kit.ButtonStyle {}, th, .ToggleMenu)
+        note(mut v, "last", "Last action: ${s.last_action}", th)
+        ui.kit.menu_with(mut v, "menu", s.menu, s.menu_entries.view_of(), th, ui.kit.MenuConfig {}, .ToggleMenu, |index| .PickMenu { index })
+    }
+}

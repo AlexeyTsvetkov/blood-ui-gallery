@@ -1,0 +1,174 @@
+/// Gallery state and the messages that change it.
+namespace gallery
+
+/// Groups of related components, in sidebar order.
+@derive(Copy, Eq, Show, ui.Choice)
+pub enum Page { Buttons, Inputs, Navigation, Surfaces, Feedback, Overlays }
+
+@derive(Copy, Eq, Show, ui.Choice)
+pub enum Density { Compact, Cozy, Roomy }
+
+/// The overlay that covers the window. Only one can be open.
+@derive(Copy, Eq, Show)
+pub enum Overlay { Closed, Dialog, Drawer { edge: ui.kit.DrawerEdge }, Popover }
+
+pub enum Msg {
+    Go { page: Page }
+    FlipTheme
+    Press
+    FlipSwitch
+    FlipCompact
+    CycleCheck
+    PickRadio { index: u64 }
+    Slide { value: f32 }
+    ToggleSelect
+    PickSelect { index: u64 }
+    PickSegment { index: u64 }
+    PickDensity { density: Density }
+    Edit { change: ui.FieldChange }
+    PickTab { index: u64 }
+    PickPill { index: u64 }
+    ToggleSection { index: u64 }
+    Roll { up: bool }
+    AddToast { tone: ui.kit.ToastTone }
+    DismissToast { id: u64 }
+    ToggleTooltip
+    Open { overlay: Overlay }
+    CloseOverlay
+    ToggleMenu
+    PickMenu { index: u32 }
+    Tick
+}
+
+pub struct Model {
+    page: Page = .Buttons
+    theme: ui.tokens.Theme = .Dark
+    presses: u64 = 0
+    switch_on: bool = true
+    compact_on: bool = false
+    check: ui.kit.CheckState = .Checked
+    radio: u64 = 0
+    level: f32 = 40.0
+    select_open: bool = false
+    selected: Option<u64> = .None
+    segment: u64 = 0
+    density: Density = .Cozy
+    name: ui.TextField = ui.TextField {}
+    tab: u64 = 0
+    pill: u64 = 0
+    sections: ui.kit.AccordionState
+    odometer: ui.kit.Odometer
+    rolling: bool = false
+    toasts: ui.kit.ToastQueue
+    tooltip: bool = true
+    overlay: Overlay = .Closed
+    menu: ui.kit.MenuState = ui.kit.MenuState.new()
+    menu_entries: Vec<ui.kit.MenuEntry>
+    last_action: str = "None"
+    ticking: bool = false
+}
+
+const TICK_MS: u32 = 16
+const SECTION_COUNT: u64 = 3
+const ROLL_STEP: u64 = 137
+const ROLL_COLUMNS: u64 = 5
+
+pub fn Model.new(theme: ui.tokens.Theme) -> Model {
+    let sections = ui.kit.AccordionState.new(SECTION_COUNT, .Single, true)
+    let _ = sections.open(0)
+    let name = ui.TextField {}
+    name.set("Ada Lovelace")
+    Model {
+        theme
+        name: move name
+        sections
+        odometer: ui.kit.Odometer.new(1024, ROLL_COLUMNS, 0.6)
+        toasts: ui.kit.ToastQueue.new()
+        menu_entries: [
+            .SectionHeader { label: "Document" },
+            .Action { id: "rename", label: "Rename", shortcut: "Cmd+R" },
+            .Action { id: "duplicate", label: "Duplicate", shortcut: "Cmd+D" },
+            .Action { id: "move", label: "Move to folder", disabled: true },
+            .Separator,
+            .Action { id: "delete", label: "Delete", destructive: true },
+        ]
+    }
+}
+
+/// Starts the timer loop unless it runs already. The loop stops when nothing needs time.
+priv fn start_ticking(mut s: Model, mut cmds: ui.Cmds<Msg>) {
+    if s.ticking { return }
+    s.ticking = true
+    cmds.after(std.time.millis(TICK_MS.to_i64()), .Tick)
+}
+
+pub fn on(mut s: Model, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    match move msg {
+        .Go { page } => {
+            s.page = page
+            s.select_open = false
+            s.menu.close()
+        }
+        .FlipTheme => s.theme = if s.theme is .Dark { .Light } else { .Dark }
+        .Press => s.presses += 1
+        .FlipSwitch => s.switch_on = !s.switch_on
+        .FlipCompact => s.compact_on = !s.compact_on
+        .CycleCheck => s.check = match s.check {
+            .Unchecked => .Checked
+            .Checked => .Indeterminate
+            .Indeterminate => .Unchecked
+        }
+        .PickRadio { index } => s.radio = index
+        .Slide { value } => s.level = value
+        .ToggleSelect => s.select_open = !s.select_open
+        .PickSelect { index } => {
+            s.selected = .Some(index)
+            s.select_open = false
+        }
+        .PickSegment { index } => s.segment = index
+        .PickDensity { density } => s.density = density
+        .Edit { change } => { let _ = s.name.apply_change(change) }
+        .PickTab { index } => s.tab = index
+        .PickPill { index } => s.pill = index
+        .ToggleSection { index } => { let _ = s.sections.toggle(index) }
+        .Roll { up } => {
+            let now = s.odometer.target
+            let next = if up { now + ROLL_STEP } else if now > ROLL_STEP { now - ROLL_STEP } else { 0 }
+            if s.odometer.set(next, false) {
+                s.rolling = true
+                start_ticking(mut s, mut cmds)
+            }
+        }
+        .AddToast { tone } => {
+            let (title, detail) = toast_copy(tone)
+            let _ = s.toasts.push(tone, move title, move detail, ui.kit.DEFAULT_TOAST_TTL_MS, true)
+            start_ticking(mut s, mut cmds)
+        }
+        .DismissToast { id } => { let _ = s.toasts.dismiss(id) }
+        .ToggleTooltip => s.tooltip = !s.tooltip
+        .Open { overlay } => s.overlay = overlay
+        .CloseOverlay => s.overlay = .Closed
+        .ToggleMenu => s.menu.set_open(!s.menu.open)
+        .PickMenu { index } => {
+            if s.menu_entries.get_view(index.to_u64()) is .Some(.Action { label, .. }) {
+                s.last_action = label.clone()
+            }
+            s.menu.close()
+        }
+        .Tick => {
+            s.ticking = false
+            let _ = s.toasts.tick(TICK_MS)
+            if s.rolling { s.rolling = s.odometer.advance(TICK_MS.to_f32() / 1000.0) }
+            if s.rolling || !s.toasts.is_empty() { start_ticking(mut s, mut cmds) }
+        }
+    }
+}
+
+pub fn toast_copy(tone: ui.kit.ToastTone) -> (str, str) {
+    match tone {
+        .Info => ("Update available", "Restart to install it.")
+        .Success => ("Saved", "Your changes are on disk.")
+        .Warning => ("Low disk space", "Less than 1 GB is free.")
+        .Error => ("Upload failed", "Check your connection.")
+    }
+}

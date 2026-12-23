@@ -1,0 +1,107 @@
+/// The window frame: sidebar, page area and overlays.
+namespace gallery
+
+const SIDEBAR_W: f32 = 200.0
+
+pub fn palette(theme: ui.tokens.Theme) -> ui.Theme {
+    if theme is .Dark { ui.Theme.dark() } else { ui.Theme.light() }
+}
+
+pub fn draw(s: Model, mut v: ui.View<Msg>) {
+    let t = palette(s.theme)
+    let root = v.style(ui.Style { bg: .Some(t.bg), color: .Some(t.text) })
+    v.stack("root", ui.Box { w: .Fill, h: .Fill, style: root }) { mut v =>
+        v.row("frame", ui.Box.fill()) { mut v =>
+            sidebar(s, mut v)
+            ui.kit.divider_v(mut v, "edge", s.theme)
+            v.scroll("content", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(28.0) }) { mut v =>
+                // The key holds the page, so each page starts with its own layout state.
+                v.col(ui.Choice.label<Page>(ui.Choice.index(s.page)), ui.Box { gap: 24.0 }) { mut v =>
+                    page(s, mut v)
+                }
+            }
+        }
+        overlays(s, mut v)
+    }
+}
+
+priv fn sidebar(s: Model, mut v: ui.View<Msg>) {
+    let t = palette(s.theme)
+    let panel = v.style(ui.Style { bg: .Some(t.surface), pad: ui.Insets.all(16.0) })
+    v.col("sidebar", ui.Box { w: .Fixed { pt: SIDEBAR_W }, h: .Fill, gap: 4.0, style: panel }) { mut v =>
+        v.text("title", "Blood UI Gallery", v.style(ui.Style {
+            font: ui.Font.sized(15.0, ui.FACE_SEMIBOLD)
+            color: .Some(t.text)
+            pad: ui.Insets.xy(8.0, 10.0)
+        }))
+        for i in 0..ui.Choice.count<Page>() {
+            let .Some(target) = ui.Choice.from_index<Page>(i) else { continue }
+            let active = target == s.page
+            let item = v.style(ui.Style {
+                bg: .Some(if active { t.border } else { ui.Color.clear() })
+                hover_bg: .Some(t.border)
+                color: .Some(if active { t.text } else { t.muted })
+                font: ui.Font.sized(13.0, ui.FACE_MEDIUM)
+                radius: 6.0
+                pad: ui.Insets.xy(8.0, 7.0)
+            })
+            v.button_box(ui.Choice.label<Page>(i), ui.Choice.label<Page>(i), .Fill, .Fixed { pt: 32.0 }, item, .Go { page: target })
+            v.describe(if active { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+        }
+        v.spacer("gap", .Fill, .Fill)
+        ui.kit.switch(mut v, "theme", "Dark theme", s.theme is .Dark, .FlipTheme, s.theme)
+    }
+}
+
+/// One gallery entry: what it is, the call that draws it, and the live component.
+pub fn example(mut v: ui.View<Msg>, theme: ui.tokens.Theme, title: str, call: str, body: |mut ui.View<Msg>| -> ()) {
+    let t = palette(theme)
+    v.col(title, ui.Box { gap: 8.0 }) { mut v =>
+        v.row("head", ui.Box { gap: 10.0, align: .Center }) { mut v =>
+            v.text("title", title, v.style(ui.Style { font: ui.Font.sized(14.0, ui.FACE_SEMIBOLD), color: .Some(t.text) }))
+            v.text("call", call, v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_MONO), color: .Some(t.muted) }))
+        }
+        ui.kit.card_toned(mut v, "demo", .Outlined, theme, body)
+    }
+}
+
+/// `View.row` as a free function. Blood 0.0.19 can refuse a container with its own block
+/// (`v.row`, `v.col`, `ui.kit.card_titled`) directly in the body of `example`; a named function works.
+pub fn row(mut v: ui.View<Msg>, key: str, box: ui.Box, body: |mut ui.View<Msg>| -> ()) {
+    v.row(key, box) { mut v => body(mut v) }
+}
+
+/// A row of controls, centred on one line.
+pub fn line(mut v: ui.View<Msg>, key: str, body: |mut ui.View<Msg>| -> ()) {
+    v.row(key, ui.Box { gap: 10.0, align: .Center }) { mut v => body(mut v) }
+}
+
+pub fn note(mut v: ui.View<Msg>, key: str, text: str, theme: ui.tokens.Theme) {
+    v.text(key, text, v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_REGULAR), color: .Some(palette(theme).muted) }))
+}
+
+priv fn overlays(s: Model, mut v: ui.View<Msg>) {
+    let theme = s.theme
+    ui.kit.dialog(mut v, "dialog", s.overlay is .Dialog, "Delete the project?", theme, .CloseOverlay) { mut v =>
+        note(mut v, "body", "This removes the project for all members.", theme)
+        line(mut v, "actions") { mut v =>
+            v.spacer("push", .Fill, .Fixed { pt: 0.0 })
+            ui.kit.button(mut v, "cancel", "Cancel", ui.kit.ButtonStyle {}, theme, .CloseOverlay)
+            ui.kit.button(mut v, "delete", "Delete", ui.kit.ButtonStyle { kind: .Danger }, theme, .CloseOverlay)
+        }
+    }
+    let edge: ui.kit.DrawerEdge = if s.overlay is .Drawer { edge } { edge } else { .Right }
+    ui.kit.drawer(mut v, "drawer", s.overlay is .Drawer { .. }, "Details", theme, ui.kit.DrawerSpec { edge, size: 300.0 }, .CloseOverlay) { mut v =>
+        note(mut v, "body", "Click outside the panel, or press Escape, to close it.", theme)
+        ui.kit.button(mut v, "close", "Close", ui.kit.ButtonStyle {}, theme, .CloseOverlay)
+    }
+    ui.kit.popover(mut v, "popover", s.overlay is .Popover, theme, ui.kit.PopoverConfig { align: .Center }, .CloseOverlay) { mut v =>
+        ui.kit.section_heading(mut v, "heading", "Popover", theme)
+        note(mut v, "body", "It holds any content and closes on an outside click.", theme)
+    }
+    if !s.toasts.is_empty() {
+        v.col("toast_layer", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, blocks_input: false, pad: ui.Insets.all(20.0) }), align: .End, justify: .End }) { mut v =>
+            ui.kit.toast_stack(mut v, "toasts", s.toasts.items(), theme, |id| .DismissToast { id })
+        }
+    }
+}

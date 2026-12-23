@@ -1,0 +1,85 @@
+namespace gallery
+
+fn send(mut s: Model, move msg: Msg) -> u64 {
+    let cmds = ui.Cmds.new<Msg>()
+    on(mut s, move msg, mut cmds)
+    cmds.len()
+}
+
+/// Draws one frame and returns the number of nodes. Fails on sibling keys that collide,
+/// because those share state and clicks.
+fn draw_clean(s: Model) -> u64 {
+    let w = ui.Scene.open<Msg>(512, 1040.0, 1200.0)
+    w.prefer(.Instant)
+    let sh = ui.Window.headless(s.theme)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    for f in ui.lint_layout(w, ui.LayoutLintConfig {}) {
+        assert !(f.rule is .DuplicateSiblingKey)
+        assert !(f.rule is .ZeroSizeInteractive)
+    }
+    w.slab.v.decl.len()
+}
+
+test "every page draws in both themes" {
+    let themes: [ui.tokens.Theme; 2] = [.Dark, .Light]
+    for theme in themes {
+        for i in 0..ui.Choice.count<Page>() {
+            let .Some(page) = ui.Choice.from_index<Page>(i) else { assert false; return }
+            assert draw_clean(staged(page, theme)) > 20
+        }
+    }
+}
+
+test "each overlay adds nodes when open" {
+    let s = Model.new(.Dark)
+    let base = draw_clean(s)
+    let overlays: [Overlay; 6] = [
+        .Dialog, .Popover,
+        .Drawer { edge: .Left }, .Drawer { edge: .Right }, .Drawer { edge: .Top }, .Drawer { edge: .Bottom },
+    ]
+    for overlay in overlays {
+        let _ = send(mut s, .Open { overlay })
+        assert draw_clean(s) > base
+        let _ = send(mut s, .CloseOverlay)
+        assert draw_clean(s) == base
+    }
+}
+
+test "a page change closes the select and the menu" {
+    let s = Model.new(.Dark)
+    let _ = send(mut s, .ToggleSelect)
+    let _ = send(mut s, .ToggleMenu)
+    let _ = send(mut s, .Go { page: .Surfaces })
+    assert s.page == .Surfaces && !s.select_open && !s.menu.open
+}
+
+test "a menu pick records the action and closes the menu" {
+    let s = Model.new(.Dark)
+    let _ = send(mut s, .ToggleMenu)
+    let _ = send(mut s, .PickMenu { index: 2 })
+    assert s.last_action == "Duplicate" && !s.menu.open
+}
+
+test "the timer runs once and stops when the toast expires" {
+    let s = Model.new(.Dark)
+    assert send(mut s, .AddToast { tone: .Info }) == 1
+    assert send(mut s, .AddToast { tone: .Error }) == 0
+    let ticks: u64 = 0
+    while send(mut s, .Tick) > 0 {
+        ticks += 1
+        assert ticks < 1000
+    }
+    assert s.toasts.is_empty() && !s.ticking
+}
+
+test "the rolling number settles and does not go below zero" {
+    let s = Model.new(.Dark)
+    for _i in 0..20 { let _ = send(mut s, .Roll { up: false }) }
+    assert s.odometer.target == 0
+    let ticks: u64 = 0
+    while send(mut s, .Tick) > 0 {
+        ticks += 1
+        assert ticks < 1000
+    }
+    assert !s.rolling
+}
